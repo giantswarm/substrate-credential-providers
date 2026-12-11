@@ -41,8 +41,6 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
-	"github.com/agent-substrate/substrate/pkg/proto/credproviderpb"
-
 	"github.com/giantswarm/substrate-credential-providers/google-access-token/internal/mtls"
 	"github.com/giantswarm/substrate-credential-providers/google-access-token/internal/provider"
 )
@@ -127,7 +125,7 @@ func run(ctx context.Context) error {
 	}
 
 	srv := grpc.NewServer(grpc.Creds(creds))
-	credproviderpb.RegisterCredentialProviderServer(srv, provider.NewServer(client, authz, *exchangeTimeout))
+	registerCredentialProvider(srv, provider.NewServer(client, authz, *exchangeTimeout))
 
 	grpcLis, err := (&net.ListenConfig{}).Listen(ctx, "tcp", *listenAddr)
 	if err != nil {

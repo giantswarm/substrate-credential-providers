@@ -25,7 +25,7 @@ provider into substrate's `ate-system` namespace:
 |---|---|
 | Provider name | `google-access-token.k8s.io`, the host of its `ate-secret://` credential URIs |
 | Address | `google-access-token-credential-provider.ate-system.svc:50051` |
-| API | `credprovider.CredentialProvider/FetchSecret` over mutual TLS |
+| API | `substrate.credprovider.v1.CredentialProvider/FetchSecret` and `credprovider.CredentialProvider/FetchSecret` over mutual TLS |
 
 The provider's serving certificate names the Service's DNS name, so the
 gateway must use exactly this address. The Substrate chart routes the class to
