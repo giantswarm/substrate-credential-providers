@@ -234,12 +234,14 @@ func TestFetchSecretServiceNames(t *testing.T) {
 				return next(ctx, request)
 			}))
 			request := &credproviderpb.FetchSecretRequest{Uri: "ate-secret://example.org/test", ActorSpiffeId: "spiffe://example.org/agent"}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
 			var response credproviderpb.FetchSecretResponse
-			require.NoError(t, conn.Invoke(t.Context(), method, request, &response))
+			require.NoError(t, conn.Invoke(ctx, method, request, &response))
 			require.Equal(t, []byte(request.GetUri()), response.GetOpaqueBytes())
 
 			request.ActorSpiffeId = ""
-			err := conn.Invoke(t.Context(), method, request, new(credproviderpb.FetchSecretResponse))
+			err := conn.Invoke(ctx, method, request, new(credproviderpb.FetchSecretResponse))
 			require.Equal(t, codes.PermissionDenied, status.Code(err))
 		})
 	}
