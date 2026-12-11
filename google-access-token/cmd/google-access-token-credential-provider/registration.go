@@ -3,9 +3,8 @@ package main
 import (
 	"context"
 
-	"google.golang.org/grpc"
-
 	"github.com/agent-substrate/substrate/pkg/proto/credproviderpb"
+	"google.golang.org/grpc"
 )
 
 const versionedProviderService = "substrate.credprovider.v1.CredentialProvider"

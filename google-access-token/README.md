@@ -1,8 +1,9 @@
 # google-access-token credential provider
 
 An [Agent Substrate](https://github.com/agent-substrate/substrate) credential
-provider for Google APIs. It implements substrate's `CredentialProvider` gRPC
-API (`pkg/proto/credproviderpb`) for egress credential injection: given an
+provider for Google APIs. It implements Substrate's
+[`CredentialProvider` gRPC API](https://github.com/agent-substrate/substrate/blob/v1.0.1/api/credprovider/v1/credprovider.proto)
+for egress credential injection. Given an
 `ate-secret://google-access-token.k8s.io/...` URI naming a Kubernetes Secret
 entry that holds a Google service account key, it signs the key's JWT
 assertion, exchanges it at the key's `token_uri` for an access token scoped to

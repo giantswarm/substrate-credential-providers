@@ -29,12 +29,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agent-substrate/substrate/pkg/proto/credproviderpb"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
-
-	"github.com/agent-substrate/substrate/pkg/proto/credproviderpb"
 )
 
 // /healthz passes regardless of readiness; /readyz follows the ready flag.
@@ -175,13 +176,11 @@ func (p *blockingProvider) FetchSecret(ctx context.Context, _ *credproviderpb.Fe
 	}
 }
 
-// startBlockingServer serves p in memory and starts one FetchSecret against it,
-// returning the server and the call's result.
-func startBlockingServer(t *testing.T, p *blockingProvider, method string) (*grpc.Server, <-chan error) {
+func serveTestProvider(t *testing.T, provider credproviderpb.CredentialProviderServer, options ...grpc.ServerOption) (*grpc.Server, *grpc.ClientConn) {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)
-	srv := grpc.NewServer()
-	registerCredentialProvider(srv, p)
+	srv := grpc.NewServer(options...)
+	registerCredentialProvider(srv, provider)
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 
@@ -192,10 +191,16 @@ func startBlockingServer(t *testing.T, p *blockingProvider, method string) (*grp
 		t.Fatalf("grpc.NewClient: %v", err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
+	return srv, conn
+}
 
+func startBlockingServer(t *testing.T, p *blockingProvider) (*grpc.Server, <-chan error) {
+	t.Helper()
+	srv, conn := serveTestProvider(t, p)
 	result := make(chan error, 1)
 	go func() {
-		result <- conn.Invoke(t.Context(), method, &credproviderpb.FetchSecretRequest{}, new(credproviderpb.FetchSecretResponse))
+		_, err := credproviderpb.NewCredentialProviderClient(conn).FetchSecret(t.Context(), &credproviderpb.FetchSecretRequest{})
+		result <- err
 	}()
 	select {
 	case <-p.entered:
@@ -205,17 +210,45 @@ func startBlockingServer(t *testing.T, p *blockingProvider, method string) (*grp
 	return srv, result
 }
 
-func TestVersionedFetchSecret(t *testing.T) {
-	p := &blockingProvider{entered: make(chan struct{}), release: make(chan struct{})}
-	_, result := startBlockingServer(t, p, "/substrate.credprovider.v1.CredentialProvider/FetchSecret")
-	close(p.release)
-	require.NoError(t, <-result)
+type testCredentialProvider struct {
+	credproviderpb.UnimplementedCredentialProviderServer
+}
+
+func (testCredentialProvider) FetchSecret(_ context.Context, request *credproviderpb.FetchSecretRequest) (*credproviderpb.FetchSecretResponse, error) {
+	if request.GetActorSpiffeId() != "spiffe://example.org/agent" {
+		return nil, status.Error(codes.PermissionDenied, "actor denied")
+	}
+	return &credproviderpb.FetchSecretResponse{OpaqueBytes: []byte(request.GetUri())}, nil
+}
+
+func TestFetchSecretServiceNames(t *testing.T) {
+	for _, method := range []string{
+		credproviderpb.CredentialProvider_FetchSecret_FullMethodName,
+		"/substrate.credprovider.v1.CredentialProvider/FetchSecret",
+	} {
+		t.Run(method, func(t *testing.T) {
+			_, conn := serveTestProvider(t, testCredentialProvider{}, grpc.UnaryInterceptor(func(ctx context.Context, request any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+				if info.FullMethod != method {
+					return nil, status.Error(codes.Internal, "unexpected interceptor method: "+info.FullMethod)
+				}
+				return next(ctx, request)
+			}))
+			request := &credproviderpb.FetchSecretRequest{Uri: "ate-secret://example.org/test", ActorSpiffeId: "spiffe://example.org/agent"}
+			var response credproviderpb.FetchSecretResponse
+			require.NoError(t, conn.Invoke(t.Context(), method, request, &response))
+			require.Equal(t, []byte(request.GetUri()), response.GetOpaqueBytes())
+
+			request.ActorSpiffeId = ""
+			err := conn.Invoke(t.Context(), method, request, new(credproviderpb.FetchSecretResponse))
+			require.Equal(t, codes.PermissionDenied, status.Code(err))
+		})
+	}
 }
 
 // gracefulStop returns once an in-flight call completes within the grace period.
 func TestGracefulStopDrains(t *testing.T) {
 	p := &blockingProvider{entered: make(chan struct{}), release: make(chan struct{})}
-	srv, result := startBlockingServer(t, p, credproviderpb.CredentialProvider_FetchSecret_FullMethodName)
+	srv, result := startBlockingServer(t, p)
 
 	stopped := make(chan struct{})
 	go func() {
@@ -237,7 +270,7 @@ func TestGracefulStopDrains(t *testing.T) {
 func TestGracefulStopForcesAfterGrace(t *testing.T) {
 	const grace = 100 * time.Millisecond
 	p := &blockingProvider{entered: make(chan struct{}), release: make(chan struct{})}
-	srv, result := startBlockingServer(t, p, credproviderpb.CredentialProvider_FetchSecret_FullMethodName)
+	srv, result := startBlockingServer(t, p)
 
 	start := time.Now()
 	gracefulStop(srv, grace)
