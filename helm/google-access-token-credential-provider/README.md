@@ -43,7 +43,7 @@ A cluster whose DNS pods carry other labels than the ones under
 
 ## Maintainers
 
-| Name | Email | Url |
+| Name | Email | URL |
 | ---- | ------ | --- |
 | Giant Swarm |  | <https://www.giantswarm.io> |
 
