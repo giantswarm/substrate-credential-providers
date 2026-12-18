@@ -4,7 +4,7 @@
 # the build context as substrate-credential-providers-<os>-<arch>; this image
 # only assembles the runtime. For a local build, produce the binary first:
 #   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o substrate-credential-providers-linux-amd64 ./google-access-token/cmd/google-access-token-credential-provider
-FROM gsoci.azurecr.io/giantswarm/alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM gsoci.azurecr.io/giantswarm/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 ARG TARGETOS
 ARG TARGETARCH
